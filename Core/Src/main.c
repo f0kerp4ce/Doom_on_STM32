@@ -26,6 +26,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "link.h"
+#include "doom_main.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -98,6 +99,7 @@ int main(void)
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
   link_init(&huart2);
+  doom_init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -107,13 +109,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    static uint32_t next = 0;
-    if (link_ready() && HAL_GetTick() >= next) {
-        next = HAL_GetTick() + 33;                 /* ~30 fps */
-        uint8_t b = buttons_read();
-        demo_draw(HAL_GetTick(), b);
-        link_send_frame(b);
-    }
+    doom_loop();
   }
   /* USER CODE END 3 */
 }

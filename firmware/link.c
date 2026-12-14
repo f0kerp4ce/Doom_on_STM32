@@ -13,8 +13,11 @@
 static UART_HandleTypeDef *h_uart;
 static uint8_t pkt[PKT_LEN];
 static volatile uint8_t tx_busy;
+static uint8_t invert_flag;
 
-uint8_t *fb = &pkt[3];
+/* Working framebuffer, separate from the packet so drawing never races the DMA */
+static uint8_t fb_store[FB_BYTES];
+uint8_t *fb = fb_store;
 
 void link_init(UART_HandleTypeDef *huart)
 {
@@ -38,9 +41,15 @@ int link_ready(void)
     return !tx_busy;
 }
 
+void link_set_invert(int on)
+{
+    invert_flag = on ? BTN_BIT_INVERT : 0;
+}
+
 void link_send_frame(uint8_t buttons)
 {
-    pkt[2] = buttons;
+    pkt[2] = buttons | invert_flag;
+    memcpy(&pkt[3], fb_store, FB_BYTES);
 
     uint8_t x = 0;
     for (int i = 2; i < PKT_LEN - 1; i++) {
@@ -101,8 +110,8 @@ void demo_draw(uint32_t t_ms, uint8_t buttons)
     if (py > FB_H - 24) py = 2 * (FB_H - 24) - py;
     fb_rect(2 + px, 2 + py, 8, 8, 1);
 
-    /* Button indicators along the bottom: UP, DWN, L, R */
-    for (int i = 0; i < 4; i++) {
+    /* Button indicators along the bottom: UP, DWN, L, R, ENTR */
+    for (int i = 0; i < 5; i++) {
         fb_rect(8 + i * 16, FB_H - 14, 10, 10, (buttons >> i) & 1);
     }
 }

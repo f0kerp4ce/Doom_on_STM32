@@ -74,6 +74,8 @@ def main() -> None:
             if x == body[-1]:
                 buttons = body[0]
                 frame = decode(body[1:1 + FB_BYTES])
+                if buttons & 0x80:        # bit 7 = invert flag (damage flash)
+                    frame = 1 - frame
                 good += 1
                 del buf[:2 + BODY_LEN]
             else:
