@@ -27,6 +27,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 
 # Core project settings
 project(${CMAKE_PROJECT_NAME})
+add_compile_options(-O3)
 message("Build type: " ${CMAKE_BUILD_TYPE})
 
 # Enable CMake support for ASM and C languages
@@ -49,8 +50,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     firmware/link.c
     imu/imu.c
-    imu/imu_demo.c
-    imu/gyro_yaw.c
+    # imu/imu_demo.c
+    # imu/gyro_yaw.c
+    imu/classify.c
+    imu/motion.c
     doom_port/doom_nano.cpp
     doom_port/types.cpp
     doom_port/entities.cpp

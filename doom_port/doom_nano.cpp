@@ -712,6 +712,64 @@ void loopIntro() {
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Pause / menu / dash (driven by the motion pipeline)
+//   lay the controller flat and still for ~0.8 s  -> PAUSE (game frame frozen)
+//   pick it up again                              -> back to PLAY
+//   FIRE while paused                             -> MENU. Picking the controller up does NOT resume
+//                                                    while the menu is open; BACK returns to PAUSE.
+//   shake / jerk the controller while playing     -> dash backwards
+// ---------------------------------------------------------------------------------------------
+#define FB_BYTES              (SCREEN_WIDTH * SCREEN_HEIGHT / 8)
+#define DASH_SPEED            .35        // backward speed during the dash (walking is MOV_SPEED = .2)
+#define DASH_FRAMES           ((int)((3.0 * REF_FRAME_TIME) / FRAME_TIME)) // adjust dash timing to frame rate
+#define SHOCK_BLOCK_MS        600        // after resuming, the pick-up itself must not count as a shake
+enum { PS_PLAY, PS_PAUSE, PS_MENU };
+enum { MENU_BACK, MENU_ALGO, MENU_CAL, MENU_QUIT, MENU_ITEMS };
+
+static uint8_t frozen[FB_BYTES];         // the last game frame, kept while paused
+uint8_t pstate = PS_PLAY;                // PS_PLAY / PS_PAUSE / PS_MENU (file scope so tests can read it)
+
+static void numToText(char *out, const char *label, uint32_t v) {
+  while (*label) *out++ = *label++;
+  char tmp[11]; int n = 0;
+  do { tmp[n++] = '0' + v % 10; v /= 10; } while (v && n < 10);
+  while (n) *out++ = tmp[--n];
+  *out = 0;
+}
+
+static void drawBox(int16_t x, int16_t y, int16_t w, int16_t h) {
+  display.clearRect(x, y, w, h);
+  for (int16_t i = x; i < x + w; i++) { display.drawPixel(i, y, 1); display.drawPixel(i, y + h - 1, 1); }
+  for (int16_t j = y; j < y + h; j++) { display.drawPixel(x, j, 1); display.drawPixel(x + w - 1, j, 1); }
+}
+
+static void drawPauseScreen() {
+  memcpy(display_buf, frozen, FB_BYTES);
+  drawBox(32, 20, 64, 24);
+  drawText(49, 25, F("PAUSED"));
+  drawText(41, 34, F("FIRE MENU"));
+}
+
+static void drawMenuScreen(uint8_t sel, uint8_t cal_status) {
+  memcpy(display_buf, frozen, FB_BYTES);
+  drawBox(12, 4, 104, 57);
+  drawText(54, 7, F("MENU"));
+  drawText(16, 17 + sel * 9, F("#"));
+  drawText(24, 17, F("BACK"));
+  if (input_is_complex()) drawText(24, 26, F("ALGO COMPLEX"));
+  else                    drawText(24, 26, F("ALGO SIMPLE"));
+  drawText(24, 35, F("CALIBRATE"));
+  if (cal_status == 1)      drawText(80, 35, F("OK"));
+  else if (cal_status == 2) drawText(80, 35, F("MOVED"));
+  drawText(24, 44, F("QUIT TO TITLE"));
+  char buf[24];
+  numToText(buf, "CYC ", input_cycles());
+  drawText(16, 53, buf);
+  numToText(buf, "MG ", input_peak_mg());
+  drawText(76, 53, buf);
+}
+
 void loopGamePlay() {
   bool gun_fired = false;
   bool walkSoundToggle = false;
@@ -722,13 +780,62 @@ void loopGamePlay() {
   double view_height = 0;
   double jogging = 0;
   uint8_t fade = GRADIENT_COUNT - 1;
+  pstate = PS_PLAY;
+  uint8_t menu_sel = 0, cal_status = 0;
+  uint8_t dash_frames = 0;
+  uint32_t shock_block_until = 0;
+  bool p_up = false, p_dn = false, p_fire = false;   // previous button states for edge detection
 
   initializeLevel(sto_level_1);
-  input_turn_rad();                 // drop any turning done in the menu
+  input_flush();                    // drop turning/shocks from the title screen, forget "laid down"
 
   do {
     fps();
     double yaw = input_turn_rad();    // controller rotation since the last frame (radians, + = right)
+    bool shock = input_take_shock();  // consumed every frame, so shakes while paused are thrown away
+    bool laid  = input_laid_down();
+    bool b_up = input_up(), b_dn = input_down(), b_fire = input_fire();
+    bool e_up = b_up && !p_up, e_dn = b_dn && !p_dn, e_fire = b_fire && !p_fire;
+    p_up = b_up; p_dn = b_dn; p_fire = b_fire;
+
+    // ---- pause / menu state machine ----
+    if (pstate == PS_PLAY && laid) {
+      memcpy(frozen, display_buf, FB_BYTES);        // display_buf still holds the last finished frame
+      pstate = PS_PAUSE;
+    }
+    if (pstate == PS_PAUSE) {
+      if (!laid) {                                  // picked up: carry on playing
+        pstate = PS_PLAY;
+        input_flush();
+        shock_block_until = millis() + SHOCK_BLOCK_MS;
+        yaw = 0; shock = false;
+      } else if (e_fire) {
+        pstate = PS_MENU; menu_sel = 0; cal_status = 0;
+      }
+    } else if (pstate == PS_MENU) {                 // "laid" is ignored here: no unpausing from the menu
+      if (e_up && menu_sel > 0) menu_sel--;
+      if (e_dn && menu_sel < MENU_ITEMS - 1) menu_sel++;
+      if (e_fire) {
+        switch (menu_sel) {
+          case MENU_BACK: pstate = PS_PAUSE; break;
+          case MENU_ALGO: input_set_complex(!input_is_complex()); break;
+          case MENU_CAL:
+            memcpy(display_buf, frozen, FB_BYTES);
+            drawBox(24, 22, 80, 20);
+            drawText(38, 29, F("KEEP STILL"));
+            display.display();
+            cal_status = input_calibrate() ? 1 : 2;
+            break;
+          case MENU_QUIT: jumpTo(INTRO); break;
+        }
+      }
+    }
+    if (pstate != PS_PLAY) {
+      if (pstate == PS_PAUSE) drawPauseScreen(); else drawMenuScreen(menu_sel, cal_status);
+      display.invertDisplay(false);
+      display.display();
+      continue;                                      // game world stays frozen
+    }
 
     // Clear only the 3d view
     memset(display_buf, 0, SCREEN_WIDTH * (RENDER_HEIGHT / 8));
@@ -739,8 +846,15 @@ void loopGamePlay() {
 
     // If the player is alive
     if (player.health > 0) {
+      // Shake -> dash backwards for a few frames (overrides UP/DWN)
+      if (shock && dash_frames == 0 && millis() >= shock_block_until) dash_frames = DASH_FRAMES;
+
       // Player speed
-      if (input_up()) {
+      if (dash_frames > 0) {
+        player.velocity = -DASH_SPEED;
+        jogging = 1;
+        dash_frames--;
+      } else if (input_up()) {
         player.velocity += (MOV_SPEED - player.velocity) * .4;
         jogging = abs(player.velocity) * MOV_SPEED_INV;
       } else if (input_down()) {
