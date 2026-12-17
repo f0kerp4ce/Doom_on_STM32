@@ -10,7 +10,7 @@
 
 ## Colours
 * The framebuffer is 4 bits per pixel: 4096 bytes, pixel (x, y) is nibble `y*128+x`, even nibble = low half of the byte.
-* `PALETTE_LIST` in `colors.h` has the 16 colours with placeholder RGB values. **Change them there only**: the firmware sends the palette to the viewer
+* `PALETTE_LIST` in `colors.h` has the 16 colours, chosen from real Doom frames (see `colour_analysis/`): walls, background, gun, muzzle flash, enemy red and the unused door/exit slots are [data] colours from the analysis; fireball, medikit, key and the interface colours (HUD, text, accent) are [hand] picked. The comment on each line says which. **Change them there only**: the firmware sends the palette to the viewer
   at start and then every 2 s, the viewer needs no edit.
 * Drawing uses an "ink": `g_ink` is the colour that `drawPixel(x, y, 1)` and everything built on it (text, bitmaps, sprites, wall columns) paints with.
   `drawPixel(x, y, 0)` paints black. So code that used to say "white" now says "ink".
@@ -75,3 +75,8 @@ the same pictures encoded with five pipelines on the PC. `R` records the byte st
 * The scripted game run with all five pipelines gives identical pictures. Entity ink test: enemy, fireball, medikit, key and wall columns each draw only in their own colour.
 * Pause, menu, benchmark and LED tests still pass.
 * Not seen yet: the enemy, key and medikit in a real scene (the scripted corridor has none in view), and everything on the real board and cable.
+
+## Fixes after the first colour test on hardware
+1. Keys, medikits and enemies were drawn in the wall colour: the `g_ink = type_colour(type)` line sat in `updateEntities` instead of `renderEntities`. Moved.
+2. Benchmark table / menu remnants: `doom_nano.cpp` still had the old 1-bit `#define FB_BYTES (W*H/8)` = 1024 bytes, which hid the real 4-bit size (4096). The table screen's `memset`, and the `frozen` copies for pause/menu, only covered the top quarter of the screen, so game pixels and menu text showed around the table. Removed the define; also the frame is restored from `frozen` when the menu is left, so the menu box cannot leave pixels in the HUD rows.
+Tests: `tests/bench_test_host.cpp` checks that the table screen has no pixel besides black and the text colour; `pause_test_host.cpp` checks the HUD after the menu; `ink_test_host.cpp` renders real entities.

@@ -75,8 +75,43 @@ void jumpTo(uint8_t target_scene) {
   exit_scene = true;
 }
 
+// ---- Doors --------------------------------------------------------------------------------
+// The map holds E_DOOR ('D') and E_LOCKEDDOOR ('L') blocks. A door is solid until the player walks into it:
+//   D  opens at once,   L  opens only if the player has a key and uses one up.
+// An opened door stays open (no animation: the block simply stops being solid and is no longer drawn).
+// Only the player opens doors; enemies and fireballs treat a closed door like a wall.
+#define MAX_OPEN_DOORS 24                          // the level has 15 doors + 6 locked doors
+static uint8_t open_door_x[MAX_OPEN_DOORS], open_door_y[MAX_OPEN_DOORS];
+static uint8_t num_open_doors = 0;
+
+static bool isDoorOpen(uint8_t x, uint8_t y) {
+  for (uint8_t i = 0; i < num_open_doors; i++)
+    if (open_door_x[i] == x && open_door_y[i] == y) return true;
+  return false;
+}
+
+static bool isClosedDoor(uint8_t block, uint8_t x, uint8_t y) {
+  return (block == E_DOOR || block == E_LOCKEDDOOR) && !isDoorOpen(x, y);
+}
+
+// The player pushes against a closed door. Returns true if it opened.
+static bool tryOpenDoor(uint8_t block, uint8_t x, uint8_t y) {
+  if (num_open_doors >= MAX_OPEN_DOORS) return false;
+  if (block == E_LOCKEDDOOR) {
+    if (player.keys == 0) return false;            // no key: stays shut
+    player.keys--;
+    updateHud();
+  }
+  open_door_x[num_open_doors] = x;
+  open_door_y[num_open_doors] = y;
+  num_open_doors++;
+  playSound(get_key_snd, GET_KEY_SND_LEN);
+  return true;
+}
+
 // Finds the player in the map
 void initializeLevel(const uint8_t level[]) {
+  num_open_doors = 0;                              // every new game starts with all doors shut
   for (uint8_t y = LEVEL_HEIGHT - 1; y >= 0; y--) {
     for (uint8_t x = 0; x < LEVEL_WIDTH; x++) {
       uint8_t block = getBlockAt(level, x, y);
@@ -209,6 +244,15 @@ UID detectCollision(const uint8_t level[], Coords *pos, double relative_x, doubl
   if (block == E_WALL) {
     playSound(hit_wall_snd, HIT_WALL_SND_LEN);
     return create_uid(block, round_x, round_y);
+  }
+
+  if (isClosedDoor(block, round_x, round_y)) {
+    if (pos == &(player.pos) && tryOpenDoor(block, round_x, round_y)) {
+      // opened: the way is free
+    } else {
+      playSound(hit_wall_snd, HIT_WALL_SND_LEN);
+      return create_uid(block, round_x, round_y);
+    }
   }
 
   if (only_walls) {
@@ -457,6 +501,7 @@ void renderMap(const uint8_t level[], double view_height) {
     // Wall detection
     uint8_t depth = 0;
     bool hit = 0;
+    uint8_t hit_block = E_WALL;
     bool side; 
     while (!hit && depth < MAX_RENDER_DEPTH) {
       if (side_x < side_y) {
@@ -471,8 +516,9 @@ void renderMap(const uint8_t level[], double view_height) {
 
       uint8_t block = getBlockAt(level, map_x, map_y);
 
-      if (block == E_WALL) {
+      if (block == E_WALL || isClosedDoor(block, map_x, map_y)) {
         hit = 1;
+        hit_block = block;
       } else {
         // Spawning entities here, as soon they are visible for the
         // player. Not the best place, but would be a very performance
@@ -507,6 +553,7 @@ void renderMap(const uint8_t level[], double view_height) {
       // rendered line height
       uint8_t line_height = RENDER_HEIGHT / distance;
 
+      g_ink = type_colour(hit_block);               // walls, doors and locked doors each have their own colour
       drawVLine(
         x,
         view_height / distance - line_height / 2 + RENDER_HEIGHT / 2,

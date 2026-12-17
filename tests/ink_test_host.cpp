@@ -25,6 +25,24 @@ int main()
         printf("%-9s colour %2d: %4d pixels, %d pixels of other colours\n", t.name, t.col, n, others);
         if (n == 0 || others != 0) { printf("FAIL\n"); fails++; }
     }
+    // the real renderer: an entity of each type two cells in front of the player, drawn by renderEntities()
+    {
+        struct { uint8_t type; uint8_t col; const char *name; } R[] = { { E_ENEMY, COL_ENEMY, "enemy" }, { E_MEDIKIT, COL_MEDIKIT, "medikit" },
+            { E_KEY, COL_KEY, "key" }, { E_FIREBALL, COL_FIREBALL, "fireball" } };
+        for (auto &r : R) {
+            fb_clear();
+            player.pos = create_coords(10.5, 10.5); player.dir = create_coords(1, 0); player.plane = create_coords(0, -0.66);
+            memset(zbuffer, 0xFF, sizeof zbuffer);
+            entity[0] = create_entity(r.type, 12, 10, S_STAND, r.type == E_FIREBALL ? 0 : 100);
+            num_entities = 1;
+            g_ink = COL_WALL;                                   // what renderMap leaves behind: must not leak into the sprite
+            renderEntities(0);
+            int n = count(r.col), wall = count(COL_WALL), others = 0;
+            for (int c = 1; c < 16; c++) if (c != r.col) others += count(c);
+            printf("renderEntities %-9s: %4d px in its colour, %d in the wall colour, %d other\n", r.name, n, wall, others - wall);
+            if (n == 0 || others != 0) { printf("FAIL: %s is not drawn in its own colour\n", r.name); fails++; }
+        }
+    }
     // text and HUD colours
     fb_clear(); g_ink = COL_HUD_HEALTH; drawText(2, 58, F("{}"), 0);
     printf("hud symbol %d px in HUD_HEALTH\n", count(COL_HUD_HEALTH)); if (!count(COL_HUD_HEALTH)) fails++;

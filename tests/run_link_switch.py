@@ -4,8 +4,13 @@ also across pipeline changes at run time, a plain-frame fallback, and the palett
 import os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
+import re
 import numpy as np
 import framecodec as fc
+
+# the palette the firmware sends must be the one written in colors.h
+PAL = np.array([[int(a), int(b), int(c)] for a, b, c in re.findall(r'X\(\w+,\s*(\d+),\s*(\d+),\s*(\d+)\)', open(os.path.join(ROOT, 'firmware', 'colors.h')).read())], np.uint8)
+assert PAL.shape == (16, 3), PAL.shape
 
 FW = os.path.join(ROOT, "firmware")
 with tempfile.TemporaryDirectory() as tmp:
@@ -40,7 +45,7 @@ rx = fc.Receiver(); got = []; pal = 0; seen = set(); sizes = {}; keys = 0
 for ev in rx.feed(data):
     if ev[0] == "palette":
         pal += 1
-        assert ev[1].shape == (16, 3) and tuple(ev[1][0]) == (0, 0, 0) and tuple(ev[1][1]) == (255, 255, 255)
+        assert (ev[1] == PAL).all(), 'palette on the wire differs from colors.h'
     elif ev[0] == "frame":
         got.append(ev[1]); name = fc.pipeline_name(ev[2].ids); seen.add(name); sizes.setdefault(name, []).append(ev[2].wire); keys += ev[2].key
     else:
