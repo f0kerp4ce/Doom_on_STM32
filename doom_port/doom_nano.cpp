@@ -7,6 +7,7 @@
 #include "types.h"
 #include "display.h"
 #include "sound.h"
+#include "doom_main.h"
 
 
 // Prototypes (the Arduino IDE generated these automatically)
@@ -52,9 +53,9 @@ StaticEntity static_entity[MAX_STATIC_ENTITIES];
 uint8_t num_entities = 0;
 uint8_t num_static_entities = 0;
 
-extern "C" void doom_init(void) {
+extern "C" void doom_init(SPI_HandleTypeDef *imu_spi) {
   setupDisplay();
-  input_setup();
+  input_setup(imu_spi);
   sound_init();
 }
 
@@ -723,9 +724,11 @@ void loopGamePlay() {
   uint8_t fade = GRADIENT_COUNT - 1;
 
   initializeLevel(sto_level_1);
+  input_turn_rad();                 // drop any turning done in the menu
 
   do {
     fps();
+    double yaw = input_turn_rad();    // controller rotation since the last frame (radians, + = right)
 
     // Clear only the 3d view
     memset(display_buf, 0, SCREEN_WIDTH * (RENDER_HEIGHT / 8));
@@ -748,23 +751,18 @@ void loopGamePlay() {
         jogging = abs(player.velocity) * MOV_SPEED_INV;
       }
 
-      // Player rotation
-      if (input_right()) {
-        rot_speed = ROT_SPEED * delta;
+      // Player rotation. Buttons turn at a fixed speed; the gyro turns the view exactly as far
+      // as the controller was turned. Engine angle: right = negative, left = positive.
+      double angle = -yaw;
+      if (input_right()) angle -= ROT_SPEED * delta;
+      else if (input_left()) angle += ROT_SPEED * delta;
+      if (angle != 0) {
         old_dir_x = player.dir.x;
-        player.dir.x = player.dir.x * cos(-rot_speed) - player.dir.y * sin(-rot_speed);
-        player.dir.y = old_dir_x * sin(-rot_speed) + player.dir.y * cos(-rot_speed);
+        player.dir.x = player.dir.x * cos(angle) - player.dir.y * sin(angle);
+        player.dir.y = old_dir_x * sin(angle) + player.dir.y * cos(angle);
         old_plane_x = player.plane.x;
-        player.plane.x = player.plane.x * cos(-rot_speed) - player.plane.y * sin(-rot_speed);
-        player.plane.y = old_plane_x * sin(-rot_speed) + player.plane.y * cos(-rot_speed);
-      } else if (input_left()) {
-        rot_speed = ROT_SPEED * delta;
-        old_dir_x = player.dir.x;
-        player.dir.x = player.dir.x * cos(rot_speed) - player.dir.y * sin(rot_speed);
-        player.dir.y = old_dir_x * sin(rot_speed) + player.dir.y * cos(rot_speed);
-        old_plane_x = player.plane.x;
-        player.plane.x = player.plane.x * cos(rot_speed) - player.plane.y * sin(rot_speed);
-        player.plane.y = old_plane_x * sin(rot_speed) + player.plane.y * cos(rot_speed);
+        player.plane.x = player.plane.x * cos(angle) - player.plane.y * sin(angle);
+        player.plane.y = old_plane_x * sin(angle) + player.plane.y * cos(angle);
       }
 
       view_height = abs(sin((double) millis() * JOGGING_SPEED)) * 6 * jogging;

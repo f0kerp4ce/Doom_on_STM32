@@ -65,6 +65,8 @@ void Error_Handler(void);
 #define BTN_R_GPIO_Port GPIOC
 #define BTN_L_Pin GPIO_PIN_0
 #define BTN_L_GPIO_Port GPIOB
+#define IMU_CS_Pin GPIO_PIN_12
+#define IMU_CS_GPIO_Port GPIOB
 #define BTN_DWN_Pin GPIO_PIN_9
 #define BTN_DWN_GPIO_Port GPIOC
 

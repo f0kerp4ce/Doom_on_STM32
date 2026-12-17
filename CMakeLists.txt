@@ -48,6 +48,9 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     firmware/link.c
+    imu/imu.c
+    imu/imu_demo.c
+    imu/gyro_yaw.c
     doom_port/doom_nano.cpp
     doom_port/types.cpp
     doom_port/entities.cpp
@@ -58,6 +61,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     firmware
+    imu
     doom_port
 )
 

@@ -2,6 +2,7 @@
 todo: Moving this to CPP looks like it takes more Flash storage. Figure out why.
 */
 #include "arduino_compat.h"
+#include "input.h"
 #include "display_hw.h"
 #include "constants.h"
 
@@ -53,7 +54,7 @@ void setupDisplay() {
 // Adds a delay to limit play to specified fps
 // Calculates also delta to keep movement consistent in lower framerates
 void fps() {
-  while (millis() - lastFrameTime < FRAME_TIME);
+  while (millis() - lastFrameTime < FRAME_TIME) input_poll();   // keep integrating the gyro while waiting
   delta = (double)(millis() - lastFrameTime) / FRAME_TIME;
   lastFrameTime = millis();
 }
