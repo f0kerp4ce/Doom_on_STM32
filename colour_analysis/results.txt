@@ -1,0 +1,104 @@
+2778 frames (2778, 56, 128, 3) 17 maps
+
+[sRGB 0..1] centred singular values [0.23 0.11 0.04]  variance share [79.7 17.6  2.7] %
+[sRGB 0..1] uncentred share of energy [93.1  6.1  0.9] %
+   PC1: [-0.62 -0.58 -0.53]
+   PC2: [ 0.77 -0.32 -0.54]
+   PC3: [-0.15  0.75 -0.65]
+
+[CIELab] centred singular values [16.72 13.72  8.65]  variance share [51.5 34.7 13.8] %
+[CIELab] uncentred share of energy [76.6 17.1  6.2] %
+   PC1: [-0.6  -0.52 -0.61]
+   PC2: [ 0.78 -0.54 -0.31]
+   PC3: [-0.17 -0.66  0.73]
+
+[frame x colour histogram, 8x8x8 bins, 2778 frames]
+  uncentred: ranks for 90/95/99 %% of energy: [7, 11, 21]
+  centred (frame-to-frame variation only): ranks for 50/80/90 %%: [3, 6, 9]
+  top variation components, the colours that move together (+ / -):
+   comp 1 (27.2% of variation): + [(np.int64(80), np.int64(48), np.int64(16)), (np.int64(112), np.int64(80), np.int64(48)), (np.int64(80), np.int64(48), np.int64(48))]  - [(np.int64(16), np.int64(16), np.int64(16)), (np.int64(48), np.int64(48), np.int64(48)), (np.int64(80), np.int64(80), np.int64(80))]
+   comp 2 (18.0% of variation): + [(np.int64(16), np.int64(16), np.int64(16)), (np.int64(48), np.int64(48), np.int64(16)), (np.int64(80), np.int64(48), np.int64(16))]  - [(np.int64(48), np.int64(48), np.int64(48)), (np.int64(80), np.int64(80), np.int64(80)), (np.int64(112), np.int64(112), np.int64(112))]
+   comp 3 (15.1% of variation): + [(np.int64(48), np.int64(48), np.int64(16)), (np.int64(48), np.int64(48), np.int64(48)), (np.int64(80), np.int64(48), np.int64(16))]  - [(np.int64(80), np.int64(16), np.int64(16)), (np.int64(16), np.int64(16), np.int64(16)), (np.int64(112), np.int64(16), np.int64(16))]
+   comp 4 (11.1% of variation): + [(np.int64(80), np.int64(80), np.int64(80)), (np.int64(112), np.int64(112), np.int64(112)), (np.int64(16), np.int64(16), np.int64(16))]  - [(np.int64(80), np.int64(16), np.int64(16)), (np.int64(112), np.int64(16), np.int64(16)), (np.int64(48), np.int64(48), np.int64(48))]
+
+[palette size vs error on the held-out maps (mean / 95th percentile colour error, CIELab units; ~2.3 is just noticeable)]
+  k= 2:  16.8 /  45.4
+  k= 4:  11.7 /  25.9
+  k= 6:  11.3 /  24.5
+  k= 8:   8.8 /  22.1
+  k=12:   7.2 /  16.7
+  k=16:   6.1 /  15.9
+  k=24:   5.0 /  12.2
+  k=32:   4.3 /  12.0
+
+[16 colours on the held-out maps]
+  k-means from other maps     :   6.1 /  15.9
+  16 greys                    :  18.5 /  61.7
+  fixed RGB grid 4x2x2        :  23.0 /  45.2
+  current placeholder palette :  21.2 /  34.6
+
+[final 16 colour palette, most used first]
+   0 #252422   18.2%
+   1 #322816   14.2%
+   2 #4E3923   12.5%
+   3 #120F0D   12.5%
+   4 #3F3E3D   11.2%
+   5 #616160    6.3%
+   6 #69563E    6.0%
+   7 #520C0A    4.1%
+   8 #875733    3.4%
+   9 #74100D    3.4%
+  10 #90908F    2.2%
+  11 #A90A07    1.9%
+  12 #917C61    1.8%
+  13 #08063B    1.0%
+  14 #EEEDEB    0.7%
+  15 #0B079F    0.3%
+
+[entities: the pixels the engine marks as that object -> dominant colours (cluster share)]
+  enemy: imp                            26694 px  #20140C 38%  #72190F 27%  #573A24 24%  #BE130A 11%
+  enemy: zombie/shotgun/chaingun guy    77357 px  #221D18 57%  #7D6147 28%  #801F12 13%  #181271 2%
+  enemy: demon/cacodemon                 8890 px  #9D302E 37%  #6A1412 28%  #D57777 27%  #3D2117 8%
+  fireball                               8069 px  #CF5822 39%  #E39545 36%  #EFDA66 18%  #714A2A 7%
+  health: medikit/stimpack               3434 px  #2D2F26 32%  #656761 29%  #A4A8A3 21%  #518F46 18%
+  health bonus/soulsphere                5143 px  #2D2A21 51%  #4C5D38 27%  #5FA14A 16%  #CBB35C 7%
+  keys (red/blue/yellow card)          only 96 px, skipped
+  ammo (clip/shell/rocket + boxes)       2881 px  #2A261E 58%  #605A47 25%  #A37C30 8%  #723112 8%
+  armor                                 10327 px  #372B27 46%  #651916 27%  #AC110D 16%  #A68A7E 11%
+  barrel                                 1429 px  #272420 69%  #5F5D56 21%  #9D4C19 11%
+  blood/dead things                     16572 px  #27201C 38%  #910302 25%  #56120E 19%  #615850 18%
+
+  share of pixels: environment 93.9%, entities 6.1%
+[environment: walls, floors, ceilings] 8 dominant colours
+   #1E1C1A  35.0%
+   #3F301C  24.3%
+   #4D4C4C  15.2%
+   #73583D  10.9%
+   #5E0E0B   6.9%
+   #A3A09D   3.8%
+   #9D0805   2.8%
+   #06035B   1.1%
+
+[16 colours on held-out maps: error on environment pixels / on entity pixels / all]
+  plain k-means (by pixel count)      :   6.1 /   6.5 /   6.1
+  12 environment + 4 entity colours   :   6.6 /   7.5 /   6.7
+  10 environment + 6 entity colours   :   7.1 /   7.7 /   7.1
+  8 environment + 8 entity colours    :   7.3 /   7.3 /   7.3
+
+[recommended 16: 10 environment + 6 entity colours, dark to light]
+   0 #05023A
+   1 #181511
+   2 #1F1A17
+   3 #5E0D0B
+   4 #0804A2
+   5 #323130
+   6 #3F311C
+   7 #6D1A14
+   8 #484333
+   9 #9D0704
+  10 #74583D
+  11 #626260
+  12 #BD3218
+  13 #956A4E
+  14 #ADBA59
+  15 #C4C0BD

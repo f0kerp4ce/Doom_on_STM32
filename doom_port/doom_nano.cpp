@@ -8,6 +8,7 @@
 #include "entities.h"
 #include "types.h"
 #include "display.h"
+#include "ink.h"
 #include "sound.h"
 #include "doom_main.h"
 
@@ -420,6 +421,7 @@ void updateEntities(const uint8_t level[]) {
 // The map raycaster. Based on https://lodev.org/cgtutor/raycasting.html
 void renderMap(const uint8_t level[], double view_height) {
   UID last_uid = UID_null;
+  g_ink = type_colour(E_WALL);
 
   for (uint8_t x = 0; x < SCREEN_WIDTH; x += RES_DIVIDER) {
     double camera_x = 2 * (double) x / SCREEN_WIDTH - 1;
@@ -574,6 +576,7 @@ void renderEntities(double view_height) {
       continue;
     }
 
+    g_ink = type_colour(type);               // each entity type has its own colour (colors.h / ink.h)
     switch (type) {
       case E_ENEMY: {
           uint8_t sprite;
@@ -662,6 +665,7 @@ void renderGun(uint8_t gun_pos, double amount_jogging) {
 
   if (gun_pos > GUN_SHOT_POS - 2) {
     // Gun fire
+    g_ink = COL_MUZZLE;
     display.drawBitmap(x + 6, y - 11, bmp_fire_bits, BMP_FIRE_WIDTH, BMP_FIRE_HEIGHT, 1);
   }
 
@@ -669,13 +673,16 @@ void renderGun(uint8_t gun_pos, double amount_jogging) {
   uint8_t clip_height = max(0, min(y + BMP_GUN_HEIGHT, RENDER_HEIGHT) - y);
 
   // Draw the gun (black mask + actual sprite).
+  g_ink = COL_GUN;
   display.drawBitmap(x, y, bmp_gun_mask, BMP_GUN_WIDTH, clip_height, 0);
   display.drawBitmap(x, y, bmp_gun_bits, BMP_GUN_WIDTH, clip_height, 1);
 }
 
 // Only needed first time
 void renderHud() {
+  g_ink = COL_HUD_HEALTH;
   drawText(2, 58, F("{}"), 0);        // Health symbol
+  g_ink = COL_HUD_KEYS;
   drawText(40, 58, F("[]"), 0);       // Keys symbol
   updateHud();
 }
@@ -685,13 +692,16 @@ void updateHud() {
   display.clearRect(12, 58, 15, 6);
   display.clearRect(50, 58, 5, 6);
 
+  g_ink = COL_HUD_HEALTH;
   drawText(12, 58, player.health);
+  g_ink = COL_HUD_KEYS;
   drawText(50, 58, player.keys);
 }
 
 // Debug stats
 void renderStats() {
   display.clearRect(58, 58, 70, 6);
+  g_ink = COL_TEXT;
   drawText(114, 58, int(getActualFps()));
   drawText(82, 58, num_entities);
   // drawText(94, 58, freeMemory());
@@ -701,6 +711,7 @@ void renderStats() {
 void loopIntro() {
   leds_mode(0);                     // title screen: not playing, matrix dark
   leds_bar_off();
+  g_ink = COL_ACCENT;
   display.drawBitmap(
     (SCREEN_WIDTH - BMP_LOGO_WIDTH) / 2,
     (SCREEN_HEIGHT - BMP_LOGO_HEIGHT) / 3,
@@ -711,6 +722,7 @@ void loopIntro() {
   );
 
   delay(1000);
+  g_ink = COL_TEXT;
   drawText(SCREEN_WIDTH / 2 - 25, SCREEN_HEIGHT * .8, F("PRESS FIRE"));
   display.display();
 
@@ -731,10 +743,9 @@ void loopIntro() {
 //                                                    while the menu is open; BACK returns to PAUSE.
 //   shake / jerk the controller while playing     -> dash backwards
 // ---------------------------------------------------------------------------------------------
-#define FB_BYTES              (SCREEN_WIDTH * SCREEN_HEIGHT / 8)
 #define PLAYER_MAX_HEALTH     100        // health at full bar (the medikit caps at 100)
 #define DASH_SPEED            .35        // backward speed during the dash (walking is MOV_SPEED = .2)
-#define DASH_FRAMES           ((int)((3.0 * REF_FRAME_TIME) / FRAME_TIME)) // adjust dash timing to frame rate
+#define DASH_FRAMES           6          // 6 frames at 30 fps = the same distance as 3 frames at 15 fps
 #define SHOCK_BLOCK_MS        600        // after resuming, the pick-up itself must not count as a shake
 enum { PS_PLAY, PS_PAUSE, PS_MENU };
 enum { MENU_BACK, MENU_ALGO, MENU_CAL, MENU_BENCH, MENU_QUIT, MENU_ITEMS };
@@ -752,8 +763,10 @@ static void numToText(char *out, const char *label, uint32_t v) {
 
 static void drawBox(int16_t x, int16_t y, int16_t w, int16_t h) {
   display.clearRect(x, y, w, h);
+  g_ink = COL_ACCENT;
   for (int16_t i = x; i < x + w; i++) { display.drawPixel(i, y, 1); display.drawPixel(i, y + h - 1, 1); }
   for (int16_t j = y; j < y + h; j++) { display.drawPixel(x, j, 1); display.drawPixel(x + w - 1, j, 1); }
+  g_ink = COL_TEXT;                                // whatever is written inside the box
 }
 
 static void drawPauseScreen() {
@@ -767,7 +780,9 @@ static void drawMenuScreen(uint8_t sel, uint8_t cal_status) {
   memcpy(display_buf, frozen, FB_BYTES);
   drawBox(12, 3, 104, 59);
   drawText(54, 6, F("MENU"));
+  g_ink = COL_ACCENT;
   drawText(16, 14 + sel * 8, F("#"));
+  g_ink = COL_TEXT;
   drawText(24, 14, F("BACK"));
   if (input_is_complex()) drawText(24, 22, F("ALGO COMPLEX"));
   else                    drawText(24, 22, F("ALGO SIMPLE"));
@@ -818,6 +833,7 @@ static uint32_t uj(float v) { return v <= 0 ? 0 : (uint32_t)(v + 0.5f); }
 static void drawBenchScreen(const bench_t *b, bool slept) {
   static const char *label[BENCH_ROWS] = { "POL S", "POL C", "INT S", "INT C" };
   memset(display_buf, 0, FB_BYTES);
+  g_ink = COL_TEXT;
   char line[26];
 
   memset(line, ' ', 25); line[25] = 0;
@@ -902,6 +918,7 @@ void loopGamePlay() {
     }
     if (pstate == PS_PAUSE) {
       if (!laid) {                                  // picked up: carry on playing
+        memcpy(display_buf, frozen, FB_BYTES);      // the menu box may reach into the HUD rows: put the HUD back
         pstate = PS_PLAY;
         input_flush();
         shock_block_until = millis() + SHOCK_BLOCK_MS;
@@ -966,7 +983,7 @@ void loopGamePlay() {
     }
 
     // Clear only the 3d view
-    memset(display_buf, 0, SCREEN_WIDTH * (RENDER_HEIGHT / 8));
+    memset(display_buf, 0, SCREEN_WIDTH * RENDER_HEIGHT / 2);     // 4 bits per pixel, rows 0..55 are the first bytes
 
     #ifdef SNES_CONTROLLER
     getControllerData();

@@ -2,8 +2,10 @@
 #define DISPLAY_HW_H
 
 /* Replaces doom-nano's slimmed Adafruit SSD1306 driver (SSD1306.h/.cpp and the
- * TWI/I2C code). Same buffer layout (SSD1306 pages), but instead of pushing the
- * buffer to an OLED, display() sends it to the PC viewer over the UART. */
+ * TWI/I2C code). The buffer is now 4 bits per pixel (16 colours, see colors.h) and instead of
+ * pushing it to an OLED, display() sends it (compressed) to the PC viewer over the UART.
+ *
+ * Colour model: drawPixel(x, y, 0) paints black, drawPixel(x, y, nonzero) paints with the current ink g_ink. */
 
 #include "arduino_compat.h"
 
@@ -12,12 +14,10 @@ public:
     uint8_t *getBuffer(void) { return fb; }
 
     void drawPixel(int16_t x, int16_t y, uint16_t color) {
-        if (x < 0 || x >= FB_W || y < 0 || y >= FB_H) return;
-        if (color) fb[x + (y >> 3) * FB_W] |= (uint8_t)(1u << (y & 7));
-        else       fb[x + (y >> 3) * FB_W] &= (uint8_t)~(1u << (y & 7));
+        fb_put(x, y, color ? g_ink : (uint8_t)COL_BLACK);       /* fb_put ignores pixels outside the screen */
     }
 
-    /* 1bpp bitmap, MSB first, rows padded to whole bytes. Only set bits are drawn. */
+    /* 1bpp bitmap, MSB first, rows padded to whole bytes. Only set bits are drawn (with the ink, or black if color is 0). */
     void drawBitmap(int16_t x, int16_t y, const uint8_t bitmap[], int16_t w, int16_t h, uint16_t color) {
         int16_t byteWidth = (w + 7) / 8;
         uint8_t byte = 0;

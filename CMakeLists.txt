@@ -49,6 +49,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     firmware/link.c
+    firmware/codec.c
     imu/imu.c
     imu/bench.c
     # imu/imu_demo.c

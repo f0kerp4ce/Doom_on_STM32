@@ -17,7 +17,6 @@ void setupDisplay();
 void fps();
 bool getGradientPixel(uint8_t x, uint8_t y, uint8_t i);
 void fadeScreen(uint8_t intensity, bool color);
-void drawByte(uint8_t x, uint8_t y, uint8_t b);
 uint8_t getByte(uint8_t x, uint8_t y);
 void drawPixel(int8_t x, int8_t y, bool color, bool raycasterViewport);
 void drawVLine(uint8_t x, int8_t start_y, int8_t end_y, uint8_t intensity);
@@ -63,13 +62,6 @@ double getActualFps() {
   return 1000 / (REF_FRAME_TIME * delta);
 }
 
-// Faster way to render vertical bits
-void drawByte(uint8_t x, uint8_t y, uint8_t b) {
-#ifdef OPTIMIZE_SSD1306
-  display_buf[(y / 8)*SCREEN_WIDTH + x] = b;
-#endif
-}
-
 boolean getGradientPixel(uint8_t x, uint8_t y, uint8_t i) {
   if (i == 0) return 0;
   if (i >= GRADIENT_COUNT - 1) return 1;
@@ -99,17 +91,8 @@ void drawPixel(int8_t x, int8_t y, bool color, bool raycasterViewport = false) {
     return;
   }
 
-#ifdef OPTIMIZE_SSD1306
-  if (color) {
-    // white
-    display_buf[x + (y / 8)*SCREEN_WIDTH] |= (1 << (y & 7));
-  } else {
-    // black
-    display_buf[x + (y / 8)*SCREEN_WIDTH] &= ~(1 << (y & 7));
-  }
-#else
-  display.drawPixel(x, y, color);
-#endif
+  // 4 bits per pixel: set pixels get the current ink, the others are black
+  fb_put(x, y, color ? g_ink : (uint8_t)COL_BLACK);
 }
 
 // For raycaster only
@@ -122,27 +105,10 @@ void drawVLine(uint8_t x, int8_t start_y, int8_t end_y, uint8_t intensity) {
   uint8_t c;
 
 #ifdef OPTIMIZE_SSD1306
-  uint8_t bp = 7; // 7 = "nothing pending", skips the trailing write if the loop never runs
-  uint8_t b;
+  // Whole column, black pixels included (that clears what was behind it). Set pixels get the current ink.
   for (c = 0; c < RES_DIVIDER; c++) {
-    y = lower_y;
-    b = 0;
-    while (y <= higher_y) {
-      bp = y % 8;
-      b = b | getGradientPixel(x + c, y, intensity) << bp;
-
-      if (bp == 7) {
-        // write the whole byte
-        drawByte(x + c, y, b);
-        b = 0;
-      }
-
-      y++;
-    }
-
-    // draw last byte
-    if (bp != 7) {
-      drawByte(x + c, y - 1, b);
+    for (y = lower_y; y <= higher_y; y++) {
+      fb_put(x + c, y, getGradientPixel(x + c, y, intensity) ? g_ink : (uint8_t)COL_BLACK);
     }
   }
 #else

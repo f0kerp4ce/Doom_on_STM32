@@ -18,7 +18,7 @@ extern "C" {
 
 /* ---- physical orientation of the matrix. Check with leds_selftest() and flip if it is mirrored. ---- */
 #define LEDS_X0_IS_LEFT   1     /* schematic column X0 is the left-most column when you look at the board */
-#define LEDS_Y0_IS_TOP    0     /* schematic row Y0 is the top row */
+#define LEDS_Y0_IS_TOP    1     /* schematic row Y0 is the top row */
 
 /* ---- what the mode lights do while the game is NOT in play mode (pause, menu, benchmark, title) ---- */
 #define LEDS_STOP_OFF       0   /* both off */
