@@ -29,6 +29,7 @@ extern "C" {
 int      motion_init(SPI_HandleTypeDef *hspi);   /* IMU_OK or an IMU_ERR_* code */
 int      motion_calibrate(void);                 /* blocking, 0.4 s; 1 = done, 0 = board was moving (old offsets kept) */
 void     motion_poll(void);
+void     motion_restart(void);                   /* restart the sample stream only, keeps laid-down state (after imu_resume) */
 void     motion_flush(void);                     /* drop pending turning/shock, restart FIFO (use on resume) */
 
 float    motion_take_yaw_rad(void);

@@ -14,6 +14,8 @@
 void  input_setup(SPI_HandleTypeDef *imu_spi);  /* imu_spi may be NULL: buttons only. Takes 0.4 s, keep the board still */
 void  input_poll();                             /* drain the IMU FIFO, call often */
 float input_turn_rad();                         /* angle turned since last call, + = right */
+bool  input_imu_ok();                           /* the IMU was found at start-up */
+void  input_resume();                           /* after the IMU was powered down and resumed (benchmark sleep) */
 bool  input_laid_down();                        /* board lies still on a table (debounced, ~0.8 s) */
 bool  input_take_shock();                       /* true once per shake/jerk */
 void  input_flush();                            /* drop pending turning/shocks, restart the sample stream */

@@ -2,6 +2,7 @@
 
 /* Register map (LSM6DSV16BX) */
 #define REG_IF_CFG          0x03
+#define REG_INT1_CTRL       0x0D   /* bit0 INT1_DRDY_XL, bit1 INT1_DRDY_G (latched until the output registers are read) */
 #define REG_FIFO_CTRL3      0x09   /* [3:0] BDR_XL, [7:4] BDR_GY (0x8 = 480 Hz) */
 #define REG_FIFO_CTRL4      0x0A   /* [2:0] FIFO_MODE: 0 = bypass, 6 = stream (continuous) */
 #define REG_WHO_AM_I        0x0F
@@ -55,6 +56,7 @@ int imu_write_reg(uint8_t reg, uint8_t val)
 }
 
 uint8_t imu_who_am_i(void) { return who; }
+static int configure(void);
 
 int imu_init(SPI_HandleTypeDef *hspi)
 {
@@ -80,6 +82,12 @@ int imu_init(SPI_HandleTypeDef *hspi)
     }
     if (c3 & 0x01) return IMU_ERR_RESET;
 
+    return configure();
+}
+
+/* everything after the reset: also used by imu_resume() */
+static int configure(void)
+{
     int r = 0;
     r |= imu_write_reg(REG_CTRL3, 0x44);        /* BDU = 1 (no torn samples), IF_INC = 1 */
     r |= imu_write_reg(REG_IF_CFG, 0x01);       /* disable I2C/I3C, we are on SPI */
@@ -191,3 +199,46 @@ int imu_read_gyro(imu_raw_t *g)
     g->z = (int16_t)((uint16_t)b[5] << 8 | b[4]);
     return IMU_OK;
 }
+
+/* ---------------- one gyro + accel pair straight from the output registers ---------------- */
+
+int imu_status(void)
+{
+    uint8_t s;
+    if (imu_read_reg(REG_STATUS, &s, 1) != IMU_OK) return IMU_ERR_SPI;
+    return s;
+}
+
+/* Gyro X,Y,Z (0x22..0x27) and accel Z,Y,X (0x28..0x2D) are contiguous: one 12 byte burst gets both. */
+int imu_read_pair(imu_pair_t *p)
+{
+    uint8_t b[12];
+    int r = imu_read_reg(REG_OUTX_L_G, b, 12);
+    if (r != IMU_OK) return r;
+    p->gyr.x = (int16_t)((uint16_t)b[1]  << 8 | b[0]);
+    p->gyr.y = (int16_t)((uint16_t)b[3]  << 8 | b[2]);
+    p->gyr.z = (int16_t)((uint16_t)b[5]  << 8 | b[4]);
+    p->acc.z = (int16_t)((uint16_t)b[7]  << 8 | b[6]);
+    p->acc.y = (int16_t)((uint16_t)b[9]  << 8 | b[8]);
+    p->acc.x = (int16_t)((uint16_t)b[11] << 8 | b[10]);
+    return IMU_OK;
+}
+
+/* Data-ready signal on the INT1 pin (PA12), both sensors. The line goes high when a new pair is ready
+ * and stays high until imu_read_pair() has read it. */
+int imu_drdy_int(int on) { return imu_write_reg(REG_INT1_CTRL, on ? 0x03 : 0x00); }
+
+/* ---------------- power ---------------- */
+
+int imu_power_down(void)
+{
+    int r = 0;
+    r |= imu_write_reg(REG_INT1_CTRL, 0x00);
+    r |= imu_write_reg(REG_CTRL1, 0x00);        /* ODR 0 = accel power-down */
+    r |= imu_write_reg(REG_CTRL2, 0x00);        /* gyro power-down */
+    r |= imu_write_reg(REG_FIFO_CTRL4, 0x00);   /* FIFO bypass */
+    return r == IMU_OK ? IMU_OK : IMU_ERR_SPI;
+}
+
+/* Registers keep their values in power-down, so writing the config again is enough (no reset needed) */
+int imu_resume(void) { return configure(); }

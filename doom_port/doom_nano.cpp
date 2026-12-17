@@ -3,6 +3,8 @@
 #include "level.h"
 #include "sprites.h"
 #include "input.h"
+#include "bench.h"
+#include "leds.h"
 #include "entities.h"
 #include "types.h"
 #include "display.h"
@@ -56,6 +58,13 @@ uint8_t num_static_entities = 0;
 extern "C" void doom_init(SPI_HandleTypeDef *imu_spi) {
   setupDisplay();
   input_setup(imu_spi);
+  leds_init(imu_spi);               // matrix + mode lights share SPI2 with the IMU (NULL = no LEDs)
+#ifndef LEDS_BOOT_SWEEP
+#define LEDS_BOOT_SWEEP 1           // 1: after reset the 12 LEDs turn green one by one (about 2 s): shows the fill order is right
+#endif
+#if LEDS_BOOT_SWEEP
+  leds_selftest();
+#endif
   sound_init();
 }
 
@@ -690,6 +699,8 @@ void renderStats() {
 
 // Intro screen
 void loopIntro() {
+  leds_mode(0);                     // title screen: not playing, matrix dark
+  leds_bar_off();
   display.drawBitmap(
     (SCREEN_WIDTH - BMP_LOGO_WIDTH) / 2,
     (SCREEN_HEIGHT - BMP_LOGO_HEIGHT) / 3,
@@ -721,11 +732,12 @@ void loopIntro() {
 //   shake / jerk the controller while playing     -> dash backwards
 // ---------------------------------------------------------------------------------------------
 #define FB_BYTES              (SCREEN_WIDTH * SCREEN_HEIGHT / 8)
+#define PLAYER_MAX_HEALTH     100        // health at full bar (the medikit caps at 100)
 #define DASH_SPEED            .35        // backward speed during the dash (walking is MOV_SPEED = .2)
 #define DASH_FRAMES           ((int)((3.0 * REF_FRAME_TIME) / FRAME_TIME)) // adjust dash timing to frame rate
 #define SHOCK_BLOCK_MS        600        // after resuming, the pick-up itself must not count as a shake
 enum { PS_PLAY, PS_PAUSE, PS_MENU };
-enum { MENU_BACK, MENU_ALGO, MENU_CAL, MENU_QUIT, MENU_ITEMS };
+enum { MENU_BACK, MENU_ALGO, MENU_CAL, MENU_BENCH, MENU_QUIT, MENU_ITEMS };
 
 static uint8_t frozen[FB_BYTES];         // the last game frame, kept while paused
 uint8_t pstate = PS_PLAY;                // PS_PLAY / PS_PAUSE / PS_MENU (file scope so tests can read it)
@@ -753,21 +765,105 @@ static void drawPauseScreen() {
 
 static void drawMenuScreen(uint8_t sel, uint8_t cal_status) {
   memcpy(display_buf, frozen, FB_BYTES);
-  drawBox(12, 4, 104, 57);
-  drawText(54, 7, F("MENU"));
-  drawText(16, 17 + sel * 9, F("#"));
-  drawText(24, 17, F("BACK"));
-  if (input_is_complex()) drawText(24, 26, F("ALGO COMPLEX"));
-  else                    drawText(24, 26, F("ALGO SIMPLE"));
-  drawText(24, 35, F("CALIBRATE"));
-  if (cal_status == 1)      drawText(80, 35, F("OK"));
-  else if (cal_status == 2) drawText(80, 35, F("MOVED"));
-  drawText(24, 44, F("QUIT TO TITLE"));
+  drawBox(12, 3, 104, 59);
+  drawText(54, 6, F("MENU"));
+  drawText(16, 14 + sel * 8, F("#"));
+  drawText(24, 14, F("BACK"));
+  if (input_is_complex()) drawText(24, 22, F("ALGO COMPLEX"));
+  else                    drawText(24, 22, F("ALGO SIMPLE"));
+  drawText(24, 30, F("CALIBRATE"));
+  if (cal_status == 1)      drawText(80, 30, F("OK"));
+  else if (cal_status == 2) drawText(80, 30, F("MOVED"));
+  drawText(24, 38, F("BENCHMARK"));
+  drawText(24, 46, F("QUIT TO TITLE"));
   char buf[24];
   numToText(buf, "CYC ", input_cycles());
-  drawText(16, 53, buf);
+  drawText(16, 54, buf);
   numToText(buf, "MG ", input_peak_mg());
-  drawText(76, 53, buf);
+  drawText(76, 54, buf);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Benchmark screen: 25 characters per line (the font is 5 px per character on a 128 px screen)
+//   BENCH 80MHZ 64X480HZ
+//   VAR   ALGK  UJ  TOTK   UJ      ALGK = kcycles of the classifier alone, UJ = its energy
+//   POL S 40.5  20 10614 5307      TOTK = kcycles the CPU was awake for the whole period, UJ = its energy
+//   ...
+//   SLEEP 5S 15UW 75UJ             (after the sleep)
+//   SHARE PCT  1  1 33 31          sleep energy as a percentage of (active + sleep), per row
+// ---------------------------------------------------------------------------------------------
+static void putText(char *line, int col, const char *s) { while (*s && col < 25) line[col++] = *s++; }
+
+static void putNum(char *line, int col, int width, uint32_t v) {       // right aligned in `width` characters
+  uint32_t lim = 1; for (int i = 0; i < width; i++) lim *= 10;
+  if (v >= lim) v = lim - 1;
+  for (int i = width - 1; i >= 0; i--) {
+    if (v == 0 && i < width - 1) { line[col + i] = ' '; continue; }
+    line[col + i] = '0' + v % 10; v /= 10;
+  }
+}
+
+static void putKc(char *line, int col, uint32_t cycles) {              // 4 characters: "40.5" below 100 k, "123" above
+  if (cycles < 100000) {
+    uint32_t t = cycles / 100;                                          // tenths of a kilocycle
+    if (t >= 100) { putNum(line, col, 2, t / 10); line[col + 2] = '.'; line[col + 3] = '0' + t % 10; }
+    else          { line[col] = ' '; line[col + 1] = '0' + t / 10; line[col + 2] = '.'; line[col + 3] = '0' + t % 10; }
+  } else {
+    putNum(line, col, 4, cycles / 1000);
+  }
+}
+
+static uint32_t uj(float v) { return v <= 0 ? 0 : (uint32_t)(v + 0.5f); }
+
+static void drawBenchScreen(const bench_t *b, bool slept) {
+  static const char *label[BENCH_ROWS] = { "POL S", "POL C", "INT S", "INT C" };
+  memset(display_buf, 0, FB_BYTES);
+  char line[26];
+
+  memset(line, ' ', 25); line[25] = 0;
+  putText(line, 0, "BENCH ");
+  putNum(line, 6, 3, b->f_hz / 1000000); putText(line, 9, "MHZ ");
+  if (b->int_ok) putText(line, 13, "64X480HZ"); else putText(line, 13, "NO INT1");
+  drawText(2, 2, line);
+
+  memset(line, ' ', 25);
+  putText(line, 0, "VAR"); putText(line, 6, "ALGK"); putText(line, 12, "UJ"); putText(line, 16, "TOTK"); putText(line, 23, "UJ");
+  drawText(2, 10, line);
+
+  uint32_t e_sleep = uj(bench_sleep_energy_uj());
+  for (uint8_t i = 0; i < BENCH_ROWS; i++) {
+    const bench_row_t *r = &b->row[i];
+    memset(line, ' ', 25);
+    putText(line, 0, label[i]);
+    if (!r->valid) {
+      putText(line, 6, "N/A");
+    } else {
+      putKc(line, 6, r->algo_cycles);
+      putNum(line, 11, 3, uj(bench_energy_uj(b, r->algo_cycles)));
+      putNum(line, 15, 5, r->total_cycles / 1000);
+      putNum(line, 21, 4, uj(bench_energy_uj(b, r->total_cycles)));
+    }
+    drawText(2, 17 + i * 7, line);
+  }
+
+  if (slept) {
+    memset(line, ' ', 25);
+    putText(line, 0, "SLEEP "); putNum(line, 6, 1, BENCH_SLEEP_S); putText(line, 7, "S ");
+    putNum(line, 9, 2, (uint32_t)BENCH_SLEEP_UW); putText(line, 11, "UW ");
+    putNum(line, 14, 3, e_sleep); putText(line, 17, "UJ");
+    drawText(2, 47, line);
+
+    memset(line, ' ', 25);
+    putText(line, 0, "SHARE PCT");
+    for (uint8_t i = 0; i < BENCH_ROWS; i++) {
+      if (!b->row[i].valid) { putText(line, 11 + i * 3, " -"); continue; }
+      uint32_t e_act = uj(bench_energy_uj(b, b->row[i].total_cycles));
+      putNum(line, 10 + i * 3, 3, 100 * e_sleep / (e_sleep + e_act + 1));
+    }
+    drawText(2, 54, line);
+  } else {
+    drawText(2, 47, F("SLEEP 5S..."));
+  }
 }
 
 void loopGamePlay() {
@@ -788,6 +884,7 @@ void loopGamePlay() {
 
   initializeLevel(sto_level_1);
   input_flush();                    // drop turning/shocks from the title screen, forget "laid down"
+  leds_mode(1);
 
   do {
     fps();
@@ -826,10 +923,41 @@ void loopGamePlay() {
             display.display();
             cal_status = input_calibrate() ? 1 : 2;
             break;
+          case MENU_BENCH: {
+            if (!input_imu_ok()) break;
+            static bench_t bn;
+            memcpy(display_buf, frozen, FB_BYTES);
+            drawBox(24, 22, 80, 20);
+            drawText(36, 29, F("RUNNING..."));
+            display.display();
+            bench_run(&bn);                          // about 1 s of measurements
+            drawBenchScreen(&bn, false);
+            display.display();
+            while (!link_ready()) { }                // the frame must have left the UART before the CPU stops
+            leds_dark();                             // nothing may burn power during the sleep
+            bench_sleep();                           // 5 s, IMU off, CPU in STOP2
+            leds_restore();
+            input_resume();
+            drawBenchScreen(&bn, true);
+            display.display();
+            bool held = true;                        // wait until FIRE was released and pressed again
+            for (;;) {
+              fps();                                 // keeps draining the IMU FIFO
+              bool f = input_fire();
+              if (f && !held) break;
+              held = f;
+            }
+            p_fire = true;                           // this press must not select BENCHMARK again
+            cal_status = 0;
+            break;
+          }
           case MENU_QUIT: jumpTo(INTRO); break;
         }
       }
     }
+    leds_health(player.health, PLAYER_MAX_HEALTH);   // health bar: only talks to the chip when it changes
+    leds_mode(pstate == PS_PLAY);                    // LED1 + LED2: on = playing, off = pause / menu / benchmark
+    leds_tick();
     if (pstate != PS_PLAY) {
       if (pstate == PS_PAUSE) drawPauseScreen(); else drawMenuScreen(menu_sel, cal_status);
       display.invertDisplay(false);

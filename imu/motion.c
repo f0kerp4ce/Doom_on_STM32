@@ -114,6 +114,8 @@ static void restart_stream(void)
     up_valid = 0;
 }
 
+void motion_restart(void) { restart_stream(); }
+
 /* Fresh start after a pause or at game start: also forget the laid-down state and its counters */
 void motion_flush(void)
 {

@@ -44,6 +44,15 @@ int     imu_read_accel(imu_raw_t *a);
 int     imu_gyro_data_ready(void);
 int     imu_read_gyro(imu_raw_t *g);
 
+/* ---- one pair straight from the output registers (benchmark: polling vs interrupt) ---- */
+int     imu_status(void);                        /* STATUS_REG (bit0 accel ready, bit1 gyro ready), or < 0 on SPI error */
+int     imu_read_pair(imu_pair_t *p);            /* gyro + accel in one 12 byte burst, clears data-ready */
+int     imu_drdy_int(int on);                    /* data-ready signal on INT1 (PA12) for both sensors */
+
+/* ---- power ---- */
+int     imu_power_down(void);                    /* both sensors off, FIFO off (before STOP2) */
+int     imu_resume(void);                        /* back to 480 Hz + FIFO stream (call motion_restart() afterwards) */
+
 /* low level */
 int     imu_read_reg(uint8_t reg, uint8_t *buf, uint8_t len);
 int     imu_write_reg(uint8_t reg, uint8_t val);

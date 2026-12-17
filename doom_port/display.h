@@ -55,14 +55,12 @@ void setupDisplay() {
 // Calculates also delta to keep movement consistent in lower framerates
 void fps() {
   while (millis() - lastFrameTime < FRAME_TIME) input_poll();   // keep integrating the gyro while waiting
-  delta = (double)(millis() - lastFrameTime) / REF_FRAME_TIME;
-  // delta = (double)(millis() - lastFrameTime) / FRAME_TIME;
+  delta = (double)(millis() - lastFrameTime) / REF_FRAME_TIME;   // 1.0 = one 15 fps frame of real time
   lastFrameTime = millis();
 }
 
 double getActualFps() {
   return 1000 / (REF_FRAME_TIME * delta);
-  // return 1000 / (FRAME_TIME * delta);
 }
 
 // Faster way to render vertical bits

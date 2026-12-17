@@ -13,6 +13,8 @@ void input_setup(SPI_HandleTypeDef *imu_spi) {
 
 void  input_poll()        { if (gyro_ok) motion_poll(); }
 float input_turn_rad()    { return gyro_ok ? motion_take_yaw_rad() : 0.0f; }
+bool  input_imu_ok()      { return gyro_ok; }
+void  input_resume()      { if (gyro_ok) motion_restart(); }
 bool  input_laid_down()   { return gyro_ok && motion_laid_down(); }
 bool  input_take_shock()  { return gyro_ok && motion_take_shock(); }
 void  input_flush()       { if (gyro_ok) motion_flush(); }
